@@ -3,7 +3,7 @@
   var root = document.getElementById('app'), toastBox = document.getElementById('toast');
   var DAYS = BOARD.DAYS, SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   var link = null, box = null, user = null, authReady = false, doc = null, info = null, denied = '', busy = false;
-  var draft = null, dirty = false, tab = 'content', fresh = {}, pics = {}, asked = null, choosing = false;
+  var mode = '', draft = null, dirty = false, tab = 'content', fresh = {}, pics = {}, asked = null, choosing = false;
 
   // ---------- Tiện ích ----------
   function h(tag, props) {
@@ -29,13 +29,14 @@
   function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
   function unb64(s) { var t = atob(s), u = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }
   function pipe(u8, stream) { return new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
-  async function openBox(cfg) {
+  async function openBox(cfg, space) {
     var mac = await crypto.subtle.importKey('raw', enc.encode(cfg.k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     async function derive(l) { return new Uint8Array(await crypto.subtle.sign('HMAC', mac, enc.encode('giotv-cloud-' + l))); }
     var room = Array.from(await derive('room'), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').slice(0, 40);
     var aes = await crypto.subtle.importKey('raw', await derive('enc'), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    var base = cfg.u.replace(/\/$/, '') + '/giotvbang/' + room + '/';
+    var base = cfg.u.replace(/\/$/, '') + '/' + (space || 'giotvbang') + '/' + room + '/';
     return {
+      base: base,
       seal: async function (data, ctx) {
         var iv = crypto.getRandomValues(new Uint8Array(12)), z = typeof data === 'string' ? await pipe(enc.encode(data), new CompressionStream('gzip')) : data;
         var c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(ctx) }, aes, z));
@@ -186,7 +187,7 @@
   }
   function listView() {
     var add = h('button', { className: 'main', on: function () { choosing = !choosing; render(); } }, choosing ? 'Đóng' : 'Tạo bảng');
-    return [bar(),
+    return [bar(), nav(),
       h('main', {},
         !box.locked && h('p', { className: 'status warn' }, 'Trang chưa khóa theo email. Hãy cập nhật app HomeTV Guard trên máy trung tâm lên 2.15.0, vào Cài đặt, Trang soạn bảng, rồi dán Quy tắc mới vào Firebase.'),
         h('div', { className: 'head' }, h('div', {}, h('h1', {}, 'Bảng trên tivi'), h('div', { id: 'state' }, statusLine())), add),
@@ -206,7 +207,7 @@
   }
   function bar() {
     return h('header', {}, h('span', { className: 'brand' }, h('img', { src: 'icon.png', alt: '' }), 'HomeTV Guard'),
-      user && h('span', { className: 'who' }, h('span', {}, user.email), h('button', { className: 'link', on: function () { if (!dirty || confirm('Bảng đang sửa chưa lưu. Vẫn đăng xuất?')) { draft = null; dirty = false; LOGIN.signOut(); } } }, 'Đăng xuất')));
+      user && h('span', { className: 'who' }, h('span', {}, user.email), h('button', { className: 'link', on: function () { if (!dirty || confirm('Bảng đang sửa chưa lưu. Vẫn đăng xuất?')) { draft = null; dirty = false; PHONE.stop(); phoneBox.replaceChildren(); LOGIN.signOut(); } } }, 'Đăng xuất')));
   }
 
   // ---------- Trang soạn ----------
@@ -332,7 +333,7 @@
     if (user && denied === 'email') return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Email này chưa được phép vào'), h('p', {}, user.email + ' chưa có trong danh sách của gia đình.'),
       h('p', {}, 'Để thêm email: trên điện thoại, mở app HomeTV Guard, vào Cài đặt, Trang soạn bảng, mục Email được phép vào.'),
       h('button', { className: 'main', on: function () { LOGIN.signOut(); } }, 'Dùng email khác'), h('button', { className: 'link', on: function () { denied = ''; render(); refresh(); } }, 'Thử lại'))];
-    return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Bảng tivi của gia đình'), h('p', {}, !authReady ? 'Đang kiểm tra đăng nhập…' : user ? 'Đang mở các bảng…' : 'Đăng nhập bằng tài khoản Google đã được cho phép trong app HomeTV Guard.'),
+    return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Bảng tivi của gia đình'), h('p', {}, !authReady ? 'Đang kiểm tra đăng nhập…' : user ? 'Đang mở các bảng…' : 'Đăng nhập bằng tài khoản Google đã được cho phép trong app HomeTV Guard để soạn bảng và điều khiển tivi.'),
       denied && h('p', { className: 'status warn' }, denied),
       authReady && !user && h('button', { className: 'main', on: function () {
         LOGIN.signIn().catch(function (e) { var c = e && e.code || ''; if (/popup-closed|cancelled-popup/.test(c)) return; toast(/popup-blocked/.test(c) ? 'Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên rồi thử lại.' : /unauthorized-domain/.test(c) ? 'Firebase chưa cho phép tên miền ' + location.hostname + '. Hãy thêm trong Authentication, Settings, Authorized domains.' : /operation-not-allowed|configuration-not-found/.test(c) ? 'Firebase chưa bật đăng nhập Google.' : 'Chưa đăng nhập được. Nếu đang mở trong Zalo hoặc Facebook, hãy mở bằng Chrome hoặc Safari.', true); });
@@ -342,14 +343,14 @@
   function useLink(l) {
     link = l; store('link', JSON.stringify(l));
     LOGIN.start(l, function (u) {
-      authReady = true; user = u; doc = info = draft = null; pics = {}; denied = '';
+      authReady = true; user = u; mode = ''; doc = info = draft = null; pics = {}; denied = '';
       render();
       if (u) openBox(l).then(function (b) { box = b; return refresh(); });
     });
     render();
   }
   /** Email không (hoặc không còn) được phép: bỏ mọi nội dung đang giữ trên trang. */
-  function lockOut() { doc = info = draft = asked = null; dirty = false; pics = {}; fresh = {}; denied = 'email'; render(); }
+  function lockOut() { mode = ''; doc = info = draft = asked = null; dirty = false; pics = {}; fresh = {}; denied = 'email'; render(); }
   async function refresh() {
     try { await box.enter(); doc = await readDoc(); denied = ''; } catch (e) { if (e.denied) return lockOut(); denied = e.name === 'OperationError' ? 'Không mở được nội dung bằng liên kết này. Hãy lấy lại liên kết trong app.' : e.message; return render(); }
     render(); poll();
@@ -360,7 +361,7 @@
       var s = await box.call('GET', 'info'); info = s ? JSON.parse(await box.open(s, 'board:info')) : null;
       if (asked && info && info.now && info.now.n === asked.n) { toast(info.now.text); asked = null; }
       else if (asked && Date.now() - asked.at > 45000) { asked = null; toast('Máy trung tâm chưa trả lời. Kiểm tra máy có bật và có mạng không.', true); }
-      if (!draft && !busy && !choosing && (all === true || info && info.rev > doc.rev)) { var d = await readDoc(); if (!draft && !busy && d.rev > doc.rev) { doc = d; render(); } }
+      if (!draft && !busy && !choosing && (all === true || info && info.rev > doc.rev)) { var d = await readDoc(); if (!draft && !busy && d.rev > doc.rev) { doc = d; if (mode !== 'phone') render(); } }
       var e = document.getElementById('state'); if (e && doc) e.replaceChildren(statusLine());
       if (!box.locked && !draft && !busy) { await box.enter(); if (box.locked) await refresh(); }
     } catch (e) { if (e.denied) return lockOut(); /* mất mạng tạm thời: lần sau thử lại */ }
@@ -370,9 +371,41 @@
   document.addEventListener('visibilitychange', function () { poll(true); });
   addEventListener('beforeunload', function (e) { if (dirty) e.preventDefault(); });
 
+  // ---------- Điều khiển tivi ----------
+  var phoneBox = document.getElementById('phone'), phoneState = null;
+  function nav() {
+    return h('nav', { className: 'modes', ariaLabel: 'Chức năng' }, [['', 'Bảng trên tivi'], ['phone', 'Điều khiển tivi']].map(function (o) {
+      return h('button', { ariaCurrent: mode === o[0] ? 'page' : null, on: function () { if (mode === o[0]) return; mode = o[0]; render(); scrollTo(0, 0); } }, o[1]); }));
+  }
+  function showState(kind, t) {
+    phoneState = { kind: kind, text: t }; var e = document.getElementById('phonestate'); if (!e) return;
+    e.className = 'status' + (kind === 'ok' ? ' ok' : kind === 'bad' ? ' warn' : ''); e.replaceChildren(t);
+    document.getElementById('phoneretry').hidden = kind !== 'bad'; document.getElementById('phonelock').hidden = !PHONE.on;
+  }
+  function beginPhone() {
+    PHONE.start({ b64: b64, unb64: unb64, openBox: openBox, url: link.u, newId: newId, load: load, store: store, state: showState,
+      info: async function () { var s = await box.call('GET', 'info'); return s ? JSON.parse(await box.open(s, 'board:info')) : null; },
+      commit: commit });
+  }
+  function phoneView() {
+    var on = !!(link && user && doc && !draft && mode === 'phone' && box.locked);
+    PHONE.visible = on; phoneBox.hidden = !on;
+    if (!link || !user || !doc) { if (phoneBox.firstChild) { PHONE.stop(); phoneBox.replaceChildren(); } return; }
+    if (!on) return;
+    if (phoneBox.firstChild) { var w = phoneBox.querySelector('iframe').contentWindow; if (w.__resume) w.__resume(); return; }
+    phoneBox.append(
+      h('div', { className: 'device' }, h('iframe', { src: 'phone/index.html', title: 'Điện thoại HomeTV Guard' })),
+      h('section', { className: 'aside' }, h('h1', {}, 'Điều khiển tivi'), h('p', { id: 'phonestate', className: 'status', role: 'status' }),
+        h('div', { className: 'acts' }, h('button', { id: 'phoneretry', className: 'main', hidden: true, on: beginPhone }, 'Thử lại'), h('button', { id: 'phonelock', hidden: true, on: function () { PHONE.lock(); } }, 'Khóa lại')),
+        h('p', {}, 'Dùng như app trên điện thoại: cho thêm giờ, khóa tivi, đổi giờ xem, xem nhật ký, mở Remote, gửi lời nhắc.'),
+        h('p', {}, 'Trang tự khóa khi để yên 10 phút hoặc khi đóng. Nên bấm Khóa lại nếu con cũng dùng máy tính này.'),
+        h('div', { className: 'keys' }, h('h2', {}, 'Phím tắt khi mở Remote'), h('dl', {}, [['Mũi tên', 'Di chuyển'], ['Enter', 'OK'], ['Backspace, Esc', 'Quay lại'], ['+ và −', 'Âm lượng'], ['M', 'Tắt tiếng']].map(function (x) { return [h('dt', {}, x[0]), h('dd', {}, x[1])]; })))));
+    beginPhone();
+  }
+
   function render() {
-    stages = []; size.disconnect();
-    var y = scrollY; root.replaceChildren.apply(root, [].concat(!link || !user || !doc ? gate() : draft ? editView() : listView()));
+    stages = []; size.disconnect(); phoneView();
+    var y = scrollY; root.replaceChildren.apply(root, [].concat(!link || !user || !doc ? gate() : draft ? editView() : mode === 'phone' ? [bar(), nav(), !box.locked && h('main', {}, h('p', { className: 'status warn' }, 'Trang chưa khóa theo email nên chưa dùng được mục này. Trên máy trung tâm, mở Cài đặt, Trang soạn bảng, rồi dán Quy tắc mới vào Firebase.'))].filter(Boolean) : listView()));
     if (draft) { opened.forEach(function (b) { var i = draft.blocks.indexOf(b), e = root.querySelectorAll('.block')[i]; if (tab === 'content' && e) e.querySelector('details').open = true; }); }
     scrollTo(0, y);
   }

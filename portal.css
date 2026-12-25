@@ -47,6 +47,12 @@ article.card { background: #fff; border-radius: 16px; overflow: hidden; display:
 .switch { appearance: none; width: 52px; height: 32px; border-radius: 16px; background: #a9bac6; position: relative; flex: none; margin: 0; cursor: pointer; }
 .switch::after { content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #fff; left: 3px; top: 3px; transition: left .15s; } .switch:checked { background: #3c8156; } .switch:checked::after { left: 23px; }
 
+.modes { display: flex; gap: 28px; padding: 0 24px; background: #fff; border-bottom: 1px solid var(--line); } .modes button { border: 0; border-radius: 0; background: none; padding: 12px 2px; min-height: 52px; } .modes [aria-current] { color: var(--main); box-shadow: inset 0 -4px 0 var(--main); }
+#phone { max-width: 1040px; margin: 0 auto; padding: 28px 24px 48px; display: grid; grid-template-columns: 412px minmax(0, 440px); gap: 56px; justify-content: center; align-items: start; } #phone[hidden] { display: none; }
+.device { background: #10151b; border-radius: 44px; padding: 40px 11px 26px; position: relative; height: min(860px, max(560px, calc(100dvh - 170px))); } .device::before { content: ""; position: absolute; top: 15px; left: 50%; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: #2d3947; }
+.device iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 26px; background: #eef4f6; }
+.aside { padding-top: 18px; } .aside .acts { margin: 14px 0 22px; } .aside p { max-width: 56ch; margin: 0 0 12px; } .keys { border-top: 1px solid var(--line); margin-top: 26px; padding-top: 22px; } .keys dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 22px; margin: 0; } .keys dt { font-weight: 700; } .keys dd { margin: 0; }
+
 .editor { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: start; padding-top: 24px; }
 .preview { position: sticky; top: 88px; } .preview .soft { margin-top: 10px; }
 .panel { display: grid; gap: 14px; }
@@ -68,6 +74,10 @@ summary { cursor: pointer; font-weight: 700; color: var(--main); min-height: 32p
 @media (max-width: 860px) {
   main { padding: 20px 16px 48px; } h1 { font-size: 27px; } header { padding: 8px 14px; gap: 10px; } .head { align-items: flex-start; flex-direction: column; }
   .editor { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 0; } .preview { top: 60px; z-index: 4; background: var(--ground); padding: 10px 0 8px; } .preview .soft { display: none; }
+}
+@media (max-width: 900px) {
+  .modes { padding: 0 14px; } #phone { grid-template-columns: minmax(0, 480px); gap: 16px; padding: 16px 0 32px; } .device { border-radius: 0; padding: 0; background: none; height: calc(100dvh - 120px); } .device::before { display: none; } .device iframe { border-radius: 0; }
+  .aside { padding: 0 16px; order: -1; } .aside h1, .aside > p:not(.status), .keys { display: none; } .aside .acts { margin: 8px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 700px) {

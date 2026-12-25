@@ -1,0 +1,32 @@
+/* Kiểu của bảng trên tivi. Mọi cỡ tính theo em để board.js thu nhỏ được cả bảng một lượt.
+   Tivi Tizen 6.5 dùng Chromium 85: không dùng inset, aspect-ratio, :is. */
+.board { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; text-align: left; font-family: "SamsungOne", "Be Vietnam Pro", "Noto Sans", "Segoe UI", sans-serif; line-height: 1.35; font-weight: 400; }
+.board .back { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.board .back svg { width: 1920px; height: 1080px; display: block; }
+.board .back.pic { background: center / cover no-repeat; }
+.board .back.pic::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8, 16, 30, .5); }
+.board .wrap { position: absolute; left: 90px; right: 90px; top: 56px; bottom: 0; display: flex; align-items: center; }
+.board .body { width: 100%; max-height: none; display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -.35em; }
+.board section { padding: .35em; min-width: 0; overflow-wrap: break-word; }
+.board .full { width: 100%; } .board .half { width: 50%; }
+.board .center { text-align: center; } .board .right { text-align: right; }
+.board .card > div { height: 100%; padding: .7em .9em; border-radius: .55em; background: rgba(255, 255, 255, .78); }
+.board.dim .card > div { background: rgba(8, 18, 38, .5); }
+.b-title { font-weight: 700; line-height: 1.15; white-space: pre-line; } .b-title.s1 { font-size: 1.5em; } .b-title.s2 { font-size: 2.1em; } .b-title.s3 { font-size: 3em; }
+.b-text { white-space: pre-line; } .b-text.s1 { font-size: .8em; } .b-text.s2 { font-size: 1.05em; } .b-text.s3 { font-size: 1.5em; } .b-text.bold { font-weight: 700; } .b-text.ital { font-style: italic; }
+.b-head { font-weight: 700; font-size: 1.15em; margin-bottom: .35em; }
+.b-list .item { display: flex; align-items: flex-start; margin: .28em 0; text-align: left; }
+.b-list .mark { flex: none; width: 1.5em; font-weight: 700; }
+.b-list.check .mark { width: 1em; height: 1em; margin: .17em .5em 0 0; border: .09em solid; border-radius: .22em; line-height: .84em; text-align: center; font-size: 1em; }
+.b-list .done { opacity: .6; } .b-list .done span:last-child { text-decoration: line-through; }
+.b-table table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.b-table th, .b-table td { padding: .32em .4em; text-align: center; border: .05em solid rgba(23, 50, 77, .22); font-size: .78em; white-space: pre-line; overflow-wrap: break-word; }
+.board.dim .b-table th, .board.dim .b-table td { border-color: rgba(255, 255, 255, .28); }
+.b-table th { font-weight: 700; }
+.b-table .now { background: #ffc22e; color: #17324d; }
+.b-table td.now { background: rgba(255, 194, 46, .3); color: inherit; }
+.b-img { text-align: inherit; } .b-img img { max-width: 100%; border-radius: .4em; vertical-align: top; } .b-img .cap { font-size: .8em; margin-top: .25em; }
+.b-img.s1 img, .b-img.s1 .wait { height: 6em; } .b-img.s2 img, .b-img.s2 .wait { height: 10em; } .b-img.s3 img, .b-img.s3 .wait { height: 16em; } .b-img img { object-fit: contain; }
+.b-img .wait { display: flex; align-items: center; justify-content: center; border: .08em dashed; border-radius: .4em; opacity: .6; font-size: 1em; }
+.b-count .n, .b-clock .n { font-size: 3em; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.b-face .pic svg { width: 5em; height: 5em; overflow: visible; } .b-face { font-weight: 700; font-size: 1.15em; }

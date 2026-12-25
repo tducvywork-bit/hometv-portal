@@ -136,15 +136,26 @@
 
   // ---------- Mẫu có sẵn ----------
   function base(name, bg, blocks, more) { return Object.assign({ id: newId(), name: name, on: true, tvs: [], boot: '', slots: [], cut: true, idle: false, sec: 60, close: true, bg: bg, blocks: blocks }, more); }
-  function days5(c) { return c.concat(['', '']); }
-  var TEMPLATES = [
-    ['Nhắc nhở', function () { return base('Nhắc con học bài', { k: 'scene', id: 'garden' }, [{ t: 'face', mood: 'happy', align: 'center' }, { t: 'title', text: 'Đến giờ học bài rồi con ơi', size: 3, align: 'center' }, { t: 'text', text: 'Con tắt tivi, uống nước rồi ngồi vào bàn nhé.', size: 2, align: 'center' }], { slots: [{ days: [0, 1, 2, 3, 4], date: '', from: 1140, to: 1170 }] }); }],
-    ['Lịch học', function () { return base('Lịch học trong tuần', { k: 'color', c: '#dff0f7' }, [{ t: 'title', text: 'Lịch học của con', size: 2, align: 'left' }, { t: 'table', days: [0, 1, 2, 3, 4], card: true, rows: [{ h: 'Tiết 1', c: days5(['Chào cờ', 'Toán', 'Tiếng Việt', 'Toán', 'Tiếng Anh']) }, { h: 'Tiết 2', c: days5(['Toán', 'Tiếng Việt', 'Khoa học', 'Tiếng Việt', 'Toán']) }, { h: 'Tiết 3', c: days5(['Tiếng Việt', 'Mỹ thuật', 'Toán', 'Âm nhạc', 'Thể dục']) }, { h: 'Buổi chiều', c: days5(['', 'Bơi 16:00', '', 'Tiếng Anh 17:00', '']) }] }], { boot: 'first', idle: true }); }],
-    ['Việc cần làm', function () { return base('Việc của con hôm nay', { k: 'scene', id: 'forest' }, [{ t: 'title', text: 'Việc của con hôm nay', size: 2, align: 'left' }, { t: 'list', style: 'check', card: true, items: [{ s: 'Làm bài tập Toán' }, { s: 'Đọc sách 20 phút' }, { s: 'Dọn góc học tập' }, { s: 'Soạn cặp cho ngày mai' }] }], { boot: 'every' }); }],
-    ['Ảnh gia đình', function () { return base('Ảnh gia đình', { k: 'color', c: '#26394d' }, [{ t: 'img', img: '', size: 3, cap: 'Viết chú thích ở đây', align: 'center' }], { boot: 'first', sec: 30 }); }],
-    ['Đếm ngày', function () { var d = new Date(); d.setDate(d.getDate() + 14); return base('Sinh nhật con', { k: 'scene', id: 'party' }, [{ t: 'count', text: 'sinh nhật con', date: ymd(d), align: 'center' }, { t: 'text', text: 'Con muốn mời những bạn nào nhỉ?', size: 2, align: 'center' }], { boot: 'first', sec: 30 }); }],
-    ['Bảng trống', function () { return base('Bảng mới', { k: 'color', c: '#fff4d9' }, [{ t: 'title', text: 'Tiêu đề', size: 2, align: 'left' }]); }]
-  ];
+  function fromTemplate(t) { var m = t.make(); return base(m.name, m.bg, m.blocks, m.more); }
+  var EMPTY = { label: 'Bảng trống', make: function () { return { name: 'Bảng mới', bg: { k: 'color', c: '#fff4d9' }, blocks: [{ t: 'title', text: 'Tiêu đề', size: 2, align: 'left' }], more: {} }; } };
+  var group = 'hot', query = '';
+  /** Chỉ vẽ lại phần này khi đổi chủ đề hoặc gõ tìm, để ô tìm không mất con trỏ. */
+  function templatesView() {
+    var grid = h('div', { className: 'grid small' }), tabs = h('div', { className: 'chips', role: 'group', ariaLabel: 'Chủ đề' });
+    function draw() {
+      var found = TEMPLATES.find(group, query);
+      stages = stages.filter(function (s) { if (grid.contains(s.e)) { size.unobserve(s.e); return false; } return true; });
+      tabs.replaceChildren.apply(tabs, TEMPLATES.groups.map(function (g) { return h('button', { ariaPressed: String(!query.trim() && g[0] === group), on: function () { group = g[0]; query = find.value = ''; draw(); } }, g[1]); }));
+      grid.replaceChildren.apply(grid, [EMPTY].concat(found).map(function (t) {
+        var b = fromTemplate(t); return h('button', { className: 'tpl', on: function () { choosing = false; edit(fromTemplate(t), true); } }, stage(function () { return b; }), h('b', {}, t.label), h('small', {}, summary(b)[0]));
+      }));
+      none.hidden = found.length > 0;
+    }
+    var find = h('input', { type: 'search', value: query, placeholder: 'Tìm mẫu: cúp điện, ăn cơm, sinh nhật', ariaLabel: 'Tìm mẫu', oninput: function () { query = this.value; draw(); } });
+    var none = h('p', { className: 'soft' }, 'Không có mẫu nào khớp. Hãy thử từ khác hoặc bắt đầu từ bảng trống.');
+    draw();
+    return h('section', { className: 'templates' }, h('div', { className: 'pickhead' }, h('h2', {}, 'Chọn mẫu để bắt đầu'), find), tabs, grid, none);
+  }
 
   // ---------- Trang danh sách ----------
   function groupDays(d) {
@@ -179,9 +190,7 @@
       h('main', {},
         !box.locked && h('p', { className: 'status warn' }, 'Trang chưa khóa theo email. Hãy cập nhật app HomeTV Guard trên máy trung tâm lên 2.15.0, vào Cài đặt, Trang soạn bảng, rồi dán Quy tắc mới vào Firebase.'),
         h('div', { className: 'head' }, h('div', {}, h('h1', {}, 'Bảng trên tivi'), h('div', { id: 'state' }, statusLine())), add),
-        (choosing || !doc.boards.length) && h('section', { className: 'templates' }, h('h2', {}, 'Chọn mẫu để bắt đầu'), h('div', { className: 'grid small' }, TEMPLATES.map(function (t) {
-          var b = t[1](); return h('button', { className: 'tpl', on: function () { choosing = false; edit(t[1](), true); } }, stage(function () { return b; }), t[0]);
-        }))),
+        (choosing || !doc.boards.length) && templatesView(),
         h('div', { className: 'grid' }, doc.boards.map(card))),
       h('footer', {}, 'Nội dung được mã hóa trên máy bạn trước khi gửi lên Firebase của gia đình.')];
   }

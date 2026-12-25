@@ -72,7 +72,7 @@
 
   window.BOARD = {
     DAYS: DAYS, daysTo: daysTo,
-    /** o.image(id) trả về địa chỉ ảnh hoặc ''; o.bottom là phần chừa trống phía dưới cho nút bấm. */
+    /** o.image(id) trả về địa chỉ ảnh hoặc ''; o.max là cỡ chữ lớn nhất; o.bottom là phần chừa trống phía dưới cho nút bấm. */
     render: function (box, board, o) {
       var g = board.bg || {}, scene = g.k === 'scene' && window.FACES.scene(g.id), pic = g.k === 'img' && o.image(str(g.img));
       var color = HEX.test(g.c) ? g.c : g.k === 'img' ? '#26394d' : '#fff4d9', ink = pic ? '#ffffff' : scene ? scene.ink : dark(color) ? '#ffffff' : '#17324d';
@@ -88,12 +88,12 @@
         if (HEX.test(b.color)) e.style.color = b.color;
         e.setAttribute('data-at', at); e.appendChild(draw[b.t](b, o)); body.appendChild(e);
       });
-      this.fit(box);
+      this.fit(box, o.max);
     },
-    /** Thu nhỏ cả bảng cho đến khi vừa màn hình, để không bao giờ bị cắt chữ. */
-    fit: function (box) {
+    /** Thu nhỏ cả bảng cho đến khi vừa màn hình, để không bao giờ bị cắt chữ. max là cỡ chữ lớn nhất, sẵn 44 cho tivi. */
+    fit: function (box, max) {
       var wrap = box.querySelector('.wrap'), body = box.querySelector('.body'); if (!wrap) return;
-      var lo = 12, hi = 44;
+      var lo = 12, hi = max || 44;
       function ok(n) { body.style.fontSize = n + 'px'; return body.scrollHeight <= wrap.clientHeight && body.scrollWidth <= wrap.clientWidth; }
       if (ok(hi)) return;
       while (hi - lo > 1) { var m = Math.floor((lo + hi) / 2); if (ok(m)) lo = m; else hi = m; }

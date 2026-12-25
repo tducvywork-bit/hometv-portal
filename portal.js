@@ -126,7 +126,8 @@
     var b = h('div'), foot = buttons && h('div', { className: 'tvfoot' }), scale = h('div', { className: 'scale' }, b, foot), e = h('div', { className: 'stage' }, scale);
     var s = { e: e, paint: function () {
       var w = e.clientWidth; if (!w) return; scale.style.transform = 'scale(' + w / 1920 + ')';
-      BOARD.render(b, board(), { image: picture, bottom: 190 });
+      var tv = onTv(board()); BOARD.render(b, board(), tv ? { image: picture, bottom: 190 } : { image: picture, bottom: 56, max: 72 });   // bảng riêng cho Nest: chữ lớn hơn, không có nút của tivi
+      if (foot) foot.hidden = !tv;
       if (foot) foot.replaceChildren(board().close ? h('span', {}, 'Đã xem') : h('i', {}, 'Tự đóng sau ' + span(board().sec)));
     } };
     stages.push(s); size.observe(e); return e;
@@ -146,6 +147,12 @@
     ['Bảng trống', function () { return base('Bảng mới', { k: 'color', c: '#fff4d9' }, [{ t: 'title', text: 'Tiêu đề', size: 2, align: 'left' }]); }]
   ];
 
+  /** Các màn hình Nest máy trung tâm báo về. Bảng ghi từng máy trong nests; tvs = ['none'] là không hiện trên tivi. */
+  function nestsHome() { return info && info.nests || []; }
+  function onTv(b) { return b.tvs[0] !== 'none'; }
+  var NEST_TEMPLATE = ['Bảng Nest Hub', function () { return base('Bảng trên Nest Hub', { k: 'color', c: '#26394d' }, [{ t: 'clock', align: 'center', w: 'half' }, { t: 'count', text: 'kỳ nghỉ', date: ymd(new Date(Date.now() + 14 * 864e5)), align: 'center', w: 'half' }, { t: 'list', style: 'dot', title: 'Hôm nay', card: true, w: 'half', items: [{ s: 'Đón con lúc 16:30' }, { s: 'Mua sữa' }] }, { t: 'list', style: 'dot', title: 'Tuần này', card: true, w: 'half', items: [{ s: 'Thứ Sáu nộp tiền điện' }, { s: 'Chủ Nhật thăm ông bà' }] }],
+    { tvs: ['none'], nests: nestsHome().map(function (n) { return n.id; }), slots: [{ days: [0, 1, 2, 3, 4, 5, 6], date: '', from: 360, to: 480 }, { days: [0, 1, 2, 3, 4, 5, 6], date: '', from: 1020, to: 1260 }] }); }];
+
   // ---------- Trang danh sách ----------
   function groupDays(d) {
     d = d.slice().sort(); if (d.length === 7) return 'hằng ngày';
@@ -154,11 +161,14 @@
   }
   function summary(b) {
     var l = [];
-    if (b.boot) l.push(b.boot === 'every' ? 'Mỗi lần mở tivi' : 'Lần đầu mở tivi trong ngày');
+    if (b.boot && onTv(b)) l.push(b.boot === 'every' ? 'Mỗi lần mở tivi' : 'Lần đầu mở tivi trong ngày');
     b.slots.forEach(function (s) { l.push(hm(s.from) + ' ' + (s.date ? 'ngày ' + dmy(s.date) : groupDays(s.days))); });
-    if (b.idle) l.push('Trên màn hình khóa');
+    if (b.idle && onTv(b)) l.push('Trên màn hình khóa');
+    if (nestNames(b).length && !b.slots.length) l.push('Cả ngày trên Nest Hub');
     return l.length ? l : ['Chỉ hiện khi bấm Hiện ngay'];
   }
+  function nestNames(b) { return nestsHome().filter(function (n) { return (b.nests || []).indexOf(n.id) >= 0; }).map(function (n) { return n.name; }); }
+  function places(b) { return (onTv(b) ? [tvNames(b)] : []).concat(nestNames(b)).join(', ') || 'Chưa chọn nơi hiện'; }
   function tvNames(b) { var t = info && info.tvs || []; if (!b.tvs.length) return 'Mọi tivi'; return b.tvs.map(function (i) { var x = t.find(function (y) { return y.id === i; }); return x ? x.name : 'Tivi đã gỡ'; }).join(', '); }
   function clock(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + (ymd(d) === ymd(new Date()) ? '' : ' ngày ' + d.getDate() + '/' + (d.getMonth() + 1)); }
   function statusLine() {
@@ -171,15 +181,15 @@
     return e;
   }
   function showNow(b) {
-    act(function () { var n = newId(); return commit(function (o) { if (!o.boards.some(function (x) { return x.id === b.id; })) throw new Error('Bảng này đã bị xóa'); o.now = { n: n, b: b.id, at: Date.now() }; }).then(function () { asked = { n: n, at: Date.now() }; }); }, function () { toast('Đang gửi lên tivi…'); poll(); });
+    act(function () { var n = newId(); return commit(function (o) { if (!o.boards.some(function (x) { return x.id === b.id; })) throw new Error('Bảng này đã bị xóa'); o.now = { n: n, b: b.id, at: Date.now() }; }).then(function () { asked = { n: n, at: Date.now() }; }); }, function () { toast('Đang gửi về nhà…'); poll(); });
   }
   function listView() {
     var add = h('button', { className: 'main', on: function () { choosing = !choosing; render(); } }, choosing ? 'Đóng' : 'Tạo bảng');
     return [bar(),
       h('main', {},
         !box.locked && h('p', { className: 'status warn' }, 'Trang chưa khóa theo email. Hãy cập nhật app HomeTV Guard trên máy trung tâm lên 2.15.0, vào Cài đặt, Trang soạn bảng, rồi dán Quy tắc mới vào Firebase.'),
-        h('div', { className: 'head' }, h('div', {}, h('h1', {}, 'Bảng trên tivi'), h('div', { id: 'state' }, statusLine())), add),
-        (choosing || !doc.boards.length) && h('section', { className: 'templates' }, h('h2', {}, 'Chọn mẫu để bắt đầu'), h('div', { className: 'grid small' }, TEMPLATES.map(function (t) {
+        h('div', { className: 'head' }, h('div', {}, h('h1', {}, nestsHome().length ? 'Bảng trên tivi và Nest Hub' : 'Bảng trên tivi'), h('div', { id: 'state' }, statusLine())), add),
+        (choosing || !doc.boards.length) && h('section', { className: 'templates' }, h('h2', {}, 'Chọn mẫu để bắt đầu'), h('div', { className: 'grid small' }, TEMPLATES.concat(nestsHome().length ? [NEST_TEMPLATE] : []).map(function (t) {
           var b = t[1](); return h('button', { className: 'tpl', on: function () { choosing = false; edit(t[1](), true); } }, stage(function () { return b; }), t[0]);
         }))),
         h('div', { className: 'grid' }, doc.boards.map(card))),
@@ -190,7 +200,7 @@
       h('button', { className: 'shot', ariaLabel: 'Sửa ' + b.name, on: function () { edit(copy(b)); } }, stage(function () { return b; })),
       h('div', { className: 'info' },
         h('div', { className: 'row' }, h('h3', {}, b.name), sw('Bật ' + b.name, b.on, function (v) { act(function () { return commit(function (o) { o.boards.forEach(function (x) { if (x.id === b.id) x.on = v; }); }); }, function () { render(); toast(v ? 'Đã bật bảng' : 'Đã tắt bảng'); }); })),
-        h('p', {}, summary(b).join(' · ')), h('p', { className: 'soft' }, tvNames(b) + ', hiện ' + span(b.sec)),
+        h('p', {}, summary(b).join(' · ')), h('p', { className: 'soft' }, places(b) + ', hiện ' + span(b.sec)),
         h('div', { className: 'acts' }, h('button', { on: function () { edit(copy(b)); } }, 'Sửa'), h('button', { on: function () { showNow(b); } }, 'Hiện ngay'),
           h('button', { on: function () { var c = copy(b); c.id = newId(); c.name = b.name + ' (bản sao)'; edit(c, true); } }, 'Nhân bản'),
           h('button', { className: 'bad', on: function () { if (confirm('Xóa bảng "' + b.name + '"?')) act(function () { return commit(function (o) { o.boards = o.boards.filter(function (x) { return x.id !== b.id; }); }); }, function () { render(); toast('Đã xóa bảng'); }); } }, 'Xóa'))));
@@ -272,24 +282,30 @@
     return h('div', { className: 'times' }, 'Từ', t('from'), 'đến', t('to'), h('button', { className: 'x', ariaLabel: 'Xóa khung giờ', on: function () { draft.slots.splice(draft.slots.indexOf(s), 1); redo(); } }, '×'));
   }
   function whenTab() {
+    var nests = nestsHome(), tv = onTv(draft);
     var d = draft, week = d.slots.filter(function (s) { return !s.date; }), dates = d.slots.filter(function (s) { return s.date; }), tvs = info && info.tvs || [];
-    return [h('section', { className: 'block' }, h('h3', {}, 'Khi mở tivi'), seg('Khi mở tivi', d.boot, [['', 'Không'], ['first', 'Lần đầu trong ngày'], ['every', 'Mỗi lần mở']], function (v) { d.boot = v; })),
+    return [nests.length > 0 && h('section', { className: 'block' }, h('h3', {}, 'Hiện ở đâu'),
+        check('Tivi', tv, function (v) { d.tvs = v ? [] : ['none']; }),
+        nests.map(function (n) { return check(n.name, (d.nests || []).indexOf(n.id) >= 0, function (v) { d.nests = (d.nests || []).filter(function (x) { return x !== n.id; }).concat(v ? n.id : []); }); }),
+        h('p', { className: 'soft' }, 'Nest Hub hiện bảng suốt khung giờ, hết giờ thì về khung ảnh. Không đặt giờ thì hiện cả ngày. Nhiều bảng cùng giờ sẽ thay nhau.')),
+      tv && h('section', { className: 'block' }, h('h3', {}, 'Khi mở tivi'), seg('Khi mở tivi', d.boot, [['', 'Không'], ['first', 'Lần đầu trong ngày'], ['every', 'Mỗi lần mở']], function (v) { d.boot = v; })),
       h('section', { className: 'block' }, h('h3', {}, 'Định kỳ hằng tuần'), week.map(function (s) { return h('div', { className: 'slot' }, dayPick(s.days, function (v) { s.days = v; }), times(s)); }),
         h('button', { disabled: d.slots.length >= 30, on: function () { d.slots.push({ days: [0, 1, 2, 3, 4], date: '', from: 1140, to: 1170 }); redo(); } }, 'Thêm giờ hằng tuần')),
       h('section', { className: 'block' }, h('h3', {}, 'Ngày cụ thể'), dates.map(function (s) { return h('div', { className: 'slot' }, h('input', { type: 'date', value: s.date, ariaLabel: 'Ngày', onchange: function () { if (this.value) { s.date = this.value; touch(); } else this.value = s.date; } }), times(s)); }),
         h('button', { disabled: d.slots.length >= 30, on: function () { d.slots.push({ days: [], date: ymd(new Date()), from: 480, to: 510 }); redo(); } }, 'Thêm ngày'), h('p', { className: 'soft' }, 'Muốn hiện bất chợt, lưu bảng rồi bấm Hiện ngay ở trang danh sách.')),
       h('section', { className: 'block' }, h('h3', {}, 'Cách hiện'),
-        d.slots.length > 0 && check('Hiện đè lên chương trình đang xem', d.cut, function (v) { d.cut = v; if (!v) d.idle = true; }, 'Mỗi khung giờ hiện một lần lúc bắt đầu, hoặc khi tivi được mở trong khung giờ đó. Xong thì trả lại chương trình.'),
-        check('Để sẵn trên màn hình khóa', d.idle, function (v) { d.idle = v; if (!v && d.slots.length) d.cut = true; }, (d.slots.length ? 'Trong các khung giờ ở trên' : 'Cả ngày') + ', con thấy bảng khi tivi đang khóa hoặc khi mở app HomeTV Guard.'),
-        h('label', { className: 'field' }, 'Thời gian hiện mỗi lần', h('select', { onchange: function () { d.sec = +this.value; touch(); } }, [15, 30, 60, 120, 300, 600, 900, 1800, 3600].map(function (n) { return h('option', { value: n, selected: n === d.sec }, span(n)); }))),
-        check('Con đóng sớm được', d.close, function (v) { d.close = v; }, 'Tivi có nút Đã xem.')),
-      h('section', { className: 'block' }, h('h3', {}, 'Hiện trên tivi nào'), !tvs.length ? h('p', { className: 'soft' }, 'Danh sách tivi sẽ có khi máy trung tâm kết nối. Hiện tại bảng dùng cho mọi tivi.') : [
+        tv && d.slots.length > 0 && check('Hiện đè lên chương trình đang xem', d.cut, function (v) { d.cut = v; if (!v) d.idle = true; }, 'Mỗi khung giờ hiện một lần lúc bắt đầu, hoặc khi tivi được mở trong khung giờ đó. Xong thì trả lại chương trình.'),
+        tv && check('Để sẵn trên màn hình khóa', d.idle, function (v) { d.idle = v; if (!v && d.slots.length) d.cut = true; }, (d.slots.length ? 'Trong các khung giờ ở trên' : 'Cả ngày') + ', con thấy bảng khi tivi đang khóa hoặc khi mở app HomeTV Guard.'),
+        h('label', { className: 'field' }, tv ? 'Thời gian hiện mỗi lần' : 'Thời gian mỗi bảng khi thay nhau, và khi bấm Hiện ngay', h('select', { onchange: function () { d.sec = +this.value; touch(); } }, [15, 30, 60, 120, 300, 600, 900, 1800, 3600].map(function (n) { return h('option', { value: n, selected: n === d.sec }, span(n)); }))),
+        tv && check('Con đóng sớm được', d.close, function (v) { d.close = v; }, 'Tivi có nút Đã xem.')),
+      tv && h('section', { className: 'block' }, h('h3', {}, 'Hiện trên tivi nào'), !tvs.length ? h('p', { className: 'soft' }, 'Danh sách tivi sẽ có khi máy trung tâm kết nối. Hiện tại bảng dùng cho mọi tivi.') : [
         check('Mọi tivi', !d.tvs.length, function (v) { d.tvs = v ? [] : tvs.map(function (t) { return t.id; }); }),
         d.tvs.length > 0 && tvs.map(function (t) { return check(t.name, d.tvs.indexOf(t.id) >= 0, function (v) { d.tvs = v ? d.tvs.concat(t.id) : d.tvs.filter(function (x) { return x !== t.id; }); }, t.ok ? '' : 'Cần cài app tivi 1.4.0'); })])];
   }
   function problem(b) {
     if (!b.name.trim()) return 'Hãy đặt tên cho bảng';
     if (!b.blocks.length) return 'Bảng chưa có nội dung';
+    if (!onTv(b) && !(b.nests || []).length) return 'Hãy chọn nơi hiện bảng: tivi hoặc Nest Hub';
     if (b.slots.some(function (s) { return s.to <= s.from; })) return 'Giờ kết thúc phải sau giờ bắt đầu';
     if (b.slots.some(function (s) { return !s.date && !s.days.length; })) return 'Hãy chọn ít nhất một ngày trong tuần cho mỗi khung giờ';
     return '';
@@ -297,7 +313,7 @@
   function save() {
     var p = problem(draft); if (p) return toast(p, true);
     var b = copy(draft); b.name = b.name.trim();
-    act(function () { return commit(function (o) { var i = o.boards.findIndex(function (x) { return x.id === b.id; }); if (i < 0) o.boards.unshift(b); else { b.on = o.boards[i].on; o.boards[i] = b; } }); }, function () { draft = null; dirty = false; render(); scrollTo(0, 0); toast('Đã lưu, tivi sẽ nhận trong ít giây'); poll(); });
+    act(function () { return commit(function (o) { var i = o.boards.findIndex(function (x) { return x.id === b.id; }); if (i < 0) o.boards.unshift(b); else { b.on = o.boards[i].on; o.boards[i] = b; } }); }, function () { draft = null; dirty = false; render(); scrollTo(0, 0); toast('Đã lưu, màn hình ở nhà sẽ nhận trong ít giây'); poll(); });
   }
   function editView() {
     function leave() { if (!dirty || confirm('Bỏ các thay đổi chưa lưu?')) { draft = null; dirty = false; render(); } }
@@ -348,7 +364,8 @@
   async function poll(all) {   // all: đọc lại cả bảng, dùng khi vừa quay lại trang
     if (!box || !user || !doc || document.hidden) return;
     try {
-      var s = await box.call('GET', 'info'); info = s ? JSON.parse(await box.open(s, 'board:info')) : null;
+      var before = JSON.stringify(nestsHome()), s = await box.call('GET', 'info'); info = s ? JSON.parse(await box.open(s, 'board:info')) : null;
+      if (JSON.stringify(nestsHome()) !== before && !draft && !busy) render();   // tên máy và mẫu cho Nest chỉ có sau khi biết danh sách
       if (asked && info && info.now && info.now.n === asked.n) { toast(info.now.text); asked = null; }
       else if (asked && Date.now() - asked.at > 45000) { asked = null; toast('Máy trung tâm chưa trả lời. Kiểm tra máy có bật và có mạng không.', true); }
       if (!draft && !busy && !choosing && (all === true || info && info.rev > doc.rev)) { var d = await readDoc(); if (!draft && !busy && d.rev > doc.rev) { doc = d; render(); } }

@@ -45,11 +45,20 @@
         var b = unb64(s), z = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12), additionalData: enc.encode(ctx) }, aes, b.subarray(12));
         return new TextDecoder().decode(await pipe(new Uint8Array(z), new DecompressionStream('gzip')));
       },
+      doc: 'doc',
+      /** Hỏi Firebase khi không đăng nhập: bị từ chối nghĩa là đã khóa theo email. Bảng của bản 2.14 được dời vào chỗ mới. */
+      enter: async function () {
+        this.locked = (await fetch(base + 'info.json', { cache: 'no-store' })).status === 401;
+        if (!this.locked) return;
+        this.doc = 'd/doc';
+        var old = await this.call('GET', 'doc');
+        if (old) { if (!await this.call('GET', 'd/doc')) await this.call('PUT', 'd/doc', old); await this.call('DELETE', 'doc'); }
+      },
       call: async function (method, path, value) {
         var t = await LOGIN.token(), r;
         try { r = await fetch(base + path + '.json?auth=' + encodeURIComponent(t) + (method === 'GET' ? '' : '&print=silent'), { method: method, body: value === undefined ? undefined : JSON.stringify(value), cache: 'no-store' }); }
         catch (e) { throw new Error('Không có kết nối Internet'); }
-        if (r.status === 401 || r.status === 403) { var x = new Error('Email này chưa được phép lưu'); x.denied = true; throw x; }
+        if (r.status === 401 || r.status === 403) { var x = new Error('Email này chưa được phép'); x.denied = true; throw x; }
         if (!r.ok) throw new Error('Firebase báo lỗi ' + r.status);
         return method === 'GET' ? r.json() : null;
       }
@@ -57,7 +66,7 @@
   }
 
   async function readDoc() {
-    var s = await box.call('GET', 'doc');
+    var s = await box.call('GET', box.doc);
     if (!s) return { rev: 0, boards: [] };
     var o = JSON.parse(await box.open(s, 'board:doc')); o.boards = Array.isArray(o.boards) ? o.boards : []; return o;
   }
@@ -68,7 +77,7 @@
     var need = used(o.boards), ids = Object.keys(fresh).filter(function (i) { return need.has(i); });
     for (var i of ids) { await box.call('PUT', 'img/' + i, await box.seal(fresh[i], 'board:img:' + i)); delete fresh[i]; }
     o.rev = Math.max(Date.now(), (o.rev || 0) + 1);
-    await box.call('PUT', 'doc', await box.seal(JSON.stringify(o), 'board:doc'));
+    await box.call('PUT', box.doc, await box.seal(JSON.stringify(o), 'board:doc'));
     doc = o; denied = '';
     before.forEach(function (i) { if (!need.has(i)) box.call('DELETE', 'img/' + i).catch(function () { }); });
   }
@@ -77,8 +86,8 @@
   function act(p, done) {
     if (busy) return; busy = true; root.classList.add('busy');
     return p().then(function () { busy = false; root.classList.remove('busy'); if (done) done(); }, function (e) {
-      busy = false; root.classList.remove('busy'); if (e.denied) { denied = user.email; if (!draft) render(); }
-      toast(e.denied ? 'Email ' + user.email + ' chưa được phép soạn bảng' : e.message || 'Có lỗi, hãy thử lại', true);
+      busy = false; root.classList.remove('busy'); if (e.denied) { return lockOut(); }
+      toast(e.message || 'Có lỗi, hãy thử lại', true);
     });
   }
 
@@ -168,7 +177,7 @@
     var add = h('button', { className: 'main', on: function () { choosing = !choosing; render(); } }, choosing ? 'Đóng' : 'Tạo bảng');
     return [bar(),
       h('main', {},
-        denied && h('p', { className: 'status warn' }, 'Email ' + denied + ' chưa được phép soạn bảng. Trên điện thoại, mở HomeTV Guard, vào Cài đặt, Trang soạn bảng, thêm email này rồi dán lại Quy tắc vào Firebase.'),
+        !box.locked && h('p', { className: 'status warn' }, 'Trang chưa khóa theo email. Hãy cập nhật app HomeTV Guard trên máy trung tâm lên 2.15.0, vào Cài đặt, Trang soạn bảng, rồi dán Quy tắc mới vào Firebase.'),
         h('div', { className: 'head' }, h('div', {}, h('h1', {}, 'Bảng trên tivi'), h('div', { id: 'state' }, statusLine())), add),
         (choosing || !doc.boards.length) && h('section', { className: 'templates' }, h('h2', {}, 'Chọn mẫu để bắt đầu'), h('div', { className: 'grid small' }, TEMPLATES.map(function (t) {
           var b = t[1](); return h('button', { className: 'tpl', on: function () { choosing = false; edit(t[1](), true); } }, stage(function () { return b; }), t[0]);
@@ -311,6 +320,9 @@
       return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Mở bằng liên kết của gia đình'), h('p', {}, 'Trên điện thoại, mở app HomeTV Guard, vào Cài đặt, Trang soạn bảng. Quét mã QR ở đó hoặc gửi liên kết sang máy này.'), f,
         h('button', { className: 'main', on: function () { var l = parseLink(f.value); if (!l) return toast('Liên kết này không đúng', true); useLink(l); } }, 'Tiếp tục'))];
     }
+    if (user && denied === 'email') return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Email này chưa được phép vào'), h('p', {}, user.email + ' chưa có trong danh sách của gia đình.'),
+      h('p', {}, 'Để thêm email: trên điện thoại, mở app HomeTV Guard, vào Cài đặt, Trang soạn bảng, mục Email được phép vào.'),
+      h('button', { className: 'main', on: function () { LOGIN.signOut(); } }, 'Dùng email khác'), h('button', { className: 'link', on: function () { denied = ''; render(); refresh(); } }, 'Thử lại'))];
     return [bar(), h('main', { className: 'gate' }, h('h1', {}, 'Bảng tivi của gia đình'), h('p', {}, !authReady ? 'Đang kiểm tra đăng nhập…' : user ? 'Đang mở các bảng…' : 'Đăng nhập bằng tài khoản Google đã được cho phép trong app HomeTV Guard.'),
       denied && h('p', { className: 'status warn' }, denied),
       authReady && !user && h('button', { className: 'main', on: function () {
@@ -321,14 +333,16 @@
   function useLink(l) {
     link = l; store('link', JSON.stringify(l));
     LOGIN.start(l, function (u) {
-      authReady = true; user = u; doc = null; draft = null; denied = '';
+      authReady = true; user = u; doc = info = draft = null; pics = {}; denied = '';
       render();
       if (u) openBox(l).then(function (b) { box = b; return refresh(); });
     });
     render();
   }
+  /** Email không (hoặc không còn) được phép: bỏ mọi nội dung đang giữ trên trang. */
+  function lockOut() { doc = info = draft = asked = null; dirty = false; pics = {}; fresh = {}; denied = 'email'; render(); }
   async function refresh() {
-    try { doc = await readDoc(); denied = ''; } catch (e) { denied = e.denied ? 'Firebase chưa nhận Quy tắc của trang này. Hãy dán lại Quy tắc theo hướng dẫn trong app.' : e.name === 'OperationError' ? 'Không mở được nội dung bằng liên kết này. Hãy lấy lại liên kết trong app.' : e.message; return render(); }
+    try { await box.enter(); doc = await readDoc(); denied = ''; } catch (e) { if (e.denied) return lockOut(); denied = e.name === 'OperationError' ? 'Không mở được nội dung bằng liên kết này. Hãy lấy lại liên kết trong app.' : e.message; return render(); }
     render(); poll();
   }
   async function poll(all) {   // all: đọc lại cả bảng, dùng khi vừa quay lại trang
@@ -339,7 +353,8 @@
       else if (asked && Date.now() - asked.at > 45000) { asked = null; toast('Máy trung tâm chưa trả lời. Kiểm tra máy có bật và có mạng không.', true); }
       if (!draft && !busy && !choosing && (all === true || info && info.rev > doc.rev)) { var d = await readDoc(); if (!draft && !busy && d.rev > doc.rev) { doc = d; render(); } }
       var e = document.getElementById('state'); if (e && doc) e.replaceChildren(statusLine());
-    } catch (e) { /* mất mạng tạm thời: lần sau thử lại */ }
+      if (!box.locked && !draft && !busy) { await box.enter(); if (box.locked) await refresh(); }
+    } catch (e) { if (e.denied) return lockOut(); /* mất mạng tạm thời: lần sau thử lại */ }
   }
   setInterval(function () { if (!asked) poll(); }, 10000);
   setInterval(function () { if (asked) poll(); }, 2000);

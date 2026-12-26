@@ -174,3 +174,4 @@ textarea.full { width: 100%; margin-bottom: 12px; font-weight: 400; font-size: 1
 .steps { padding-left: 22px; margin: 10px 0 0; } .steps li { margin-bottom: 8px; overflow-wrap: anywhere; }
 input[type=email].full { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 .mail { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .mail + input { margin-top: 14px; }
+.task select { width: 100%; min-width: 0; padding-right: 4px; }

@@ -79,6 +79,7 @@
     if (local.reset) { local.reset = false; setupRole = ''; scanned = null; }
     else if (page && (tab === 'settings' || tab === 'home')) page = '';
     else if (tab === 'rules' && spec >= 0) spec = -1;
+    else if (tab === 'rules' && taskPage) taskPage = false;
     else if (tab !== 'home') tab = 'home';
     else return false;
     render(); scrollTo(0, 0); return true;
@@ -171,10 +172,10 @@
     var out = [];
     home.tvs.forEach(function (t) { t.requests.forEach(function (r) {
       function answer(type, msg) { run(call('POST', '/api/t/' + t.id + '/action', { type: type, id: r.id }), function (s) { toast(msg + (type === 'approve' ? '. Con ' + leftWords(s) : '')); refresh(); }); }
-      out.push(h('div', { className: 'note' }, h('p', {}, h('b', {}, 'Con xin xem thêm ' + r.minutes + ' phút'), ' lúc ' + clock(r.at) + (home.tvs.length > 1 ? ', ' + t.name : '')),
+      out.push(h('div', { className: 'note' }, h('p', {}, h('b', {}, r.task ? 'Con báo đã làm xong: ' + r.task : 'Con xin xem thêm ' + r.minutes + ' phút'), ' lúc ' + clock(r.at) + (home.tvs.length > 1 ? ', ' + t.name : '') + (r.task ? '. Đổi ' + r.minutes + ' phút xem tivi.' : '')),
         h('div', { className: 'acts', style: 'margin:0' },
-          h('button', { className: 'main', on: function () { answer('approve', 'Đã cho thêm ' + r.minutes + ' phút'); } }, 'Đồng ý'),
-          h('button', { on: function () { answer('deny', 'Đã từ chối'); } }, 'Từ chối'))));
+          h('button', { className: 'main', on: function () { answer('approve', 'Đã cho thêm ' + r.minutes + ' phút'); } }, r.task ? 'Duyệt' : 'Đồng ý'),
+          h('button', { on: function () { answer('deny', r.task ? 'Đã báo con chưa đạt' : 'Đã từ chối'); } }, r.task ? 'Chưa đạt' : 'Từ chối'))));
     }); });
     return out;
   }
@@ -569,11 +570,48 @@
   }
   function backLink(go, label) { return h('button', { className: 'link', on: function () { go(); render(); scrollTo(0, 0); } }, '‹ ' + label); }
 
+  // ---------- Nhiệm vụ đổi giờ ----------
+  var taskPage = false, IDEAS = [['Làm xong bài tập', 15], ['Đọc sách 20 phút', 15], ['Rửa bát', 15], ['Dọn phòng', 15], ['Quét nhà', 15], ['Gấp quần áo', 10], ['Đổ rác', 10], ['Tưới cây', 10], ['Tập thể dục', 15], ['Phụ ba mẹ nấu ăn', 20], ['Trông em', 20], ['Đi ngủ đúng giờ', 15]];
+  function tasksCard(p, redraw) {
+    if (!p.tasks) return null;   // máy trung tâm chưa cập nhật
+    var t = p.tasks, n = t.list.length;
+    return [h('h2', {}, 'Nhiệm vụ đổi giờ'), h('div', { className: 'card' },
+      row('Con làm nhiệm vụ để xin thêm giờ', sw('Nhiệm vụ đổi giờ', t.on, function (v) { t.on = v; if (v && !n) { taskPage = true; scrollTo(0, 0); } redraw(); }), n ? n + ' nhiệm vụ' : 'Ba mẹ nhập sẵn, con chọn trên tivi, ba mẹ duyệt mới cộng giờ'),
+      (t.on || n > 0) && h('button', { className: 'wide', style: 'margin:8px 0 0', on: function () { taskPage = true; render(); scrollTo(0, 0); } }, n ? 'Sửa danh sách nhiệm vụ' : 'Nhập nhiệm vụ'))];
+  }
+  function tasksView(p, redraw) {
+    var t = p.tasks, full = t.list.length >= 12, name = h('input', { type: 'text', maxLength: 40, ariaLabel: 'Tên nhiệm vụ', placeholder: 'Ví dụ: Lau bàn ăn' });
+    function add(n, m) {
+      n = n.trim(); if (!n) return toast('Hãy nhập tên nhiệm vụ');
+      if (t.list.some(function (x) { return x.name.toLowerCase() === n.toLowerCase(); })) return toast('Đã có nhiệm vụ này');
+      t.list.push({ id: 't' + Date.now().toString(36), name: n, minutes: m, times: 1 }); t.on = true; redraw();
+    }
+    var ideas = IDEAS.filter(function (i) { return !t.list.some(function (x) { return x.name === i[0]; }); });
+    return [backLink(function () { taskPage = false; }, 'Giờ xem tivi'), h('h1', {}, 'Nhiệm vụ đổi giờ'),
+      st.tvAppVersion < 6 && h('div', { className: 'note' }, h('b', {}, 'Cần app tivi 1.5.0. '), 'Cài tệp mới lên tivi rồi mở app HomeTV Guard trên tivi một lần để con thấy danh sách này.'),
+      h('div', { className: 'card' }, row('Bật nhiệm vụ đổi giờ', sw('Bật nhiệm vụ đổi giờ', t.on, function (v) { t.on = v; redraw(); })),
+        t.on && row('Chỉ xin giờ bằng nhiệm vụ', sw('Chỉ xin giờ bằng nhiệm vụ', t.only, function (v) { t.only = v; redraw(); }), 'Con không còn nút xin thẳng 15, 30, 60 phút')),
+      t.list.map(function (x, i) {
+        var mins = [5, 10, 15, 20, 30, 45, 60, 90, 120]; if (mins.indexOf(x.minutes) < 0) mins.push(x.minutes);
+        return h('div', { className: 'card task' },
+          h('input', { type: 'text', className: 'full', value: x.name, maxLength: 40, ariaLabel: 'Tên nhiệm vụ ' + (i + 1), oninput: function () { x.name = this.value; dirty(); } }),
+          h('div', { className: 'acts', style: 'margin:0' }, select('Đổi được ' + x.name, x.minutes, mins.sort(function (a, b) { return a - b; }).map(function (m) { return [m, 'Đổi ' + m + ' phút']; }), function (v) { x.minutes = +v; redraw(); }),
+            select('Số lần ' + x.name, x.times, [1, 2, 3, 4, 5].map(function (n) { return [n, n + ' lần/ngày']; }), function (v) { x.times = +v; redraw(); })),
+          h('button', { className: 'link bad', on: function () { t.list.splice(i, 1); redraw(); } }, 'Xóa'));
+      }),
+      full ? h('p', { className: 'soft' }, 'Đã đủ 12 nhiệm vụ.') : h('div', { className: 'card' }, h('b', {}, 'Thêm nhiệm vụ'),
+        h('form', { className: 'adder', style: 'margin-top:12px', onsubmit: function (e) { e.preventDefault(); add(name.value, 15); } }, name, h('button', { type: 'submit' }, 'Thêm')),
+        ideas.length > 0 && [h('p', { className: 'soft', style: 'margin:12px 0 8px' }, 'Hoặc chọn sẵn:'), h('div', { className: 'chips' }, ideas.map(function (i) { return h('button', { on: function () { add(i[0], i[1]); } }, i[0]); }))]),
+      h('p', { className: 'soft' }, 'Làm xong, con chọn nhiệm vụ trên tivi. Điện thoại ba mẹ báo để duyệt, duyệt rồi mới cộng giờ. Số lần tính lại mỗi ngày.'),
+      saveButton(), copyToAll()];
+  }
+
   function rulesView() {
     var p = edit(); if (day === null) day = st.weekday;
     var r = p.days[day];
     function redraw() { draft.dirty = true; render(); }
     if (spec >= 0 && p.specials && p.specials[spec]) return specialView(p, redraw);
+    if (taskPage && p.tasks) return tasksView(p, redraw);
     return [
       h('h1', {}, 'Giờ xem tivi'),
       st.special && h('div', { className: 'note' }, 'Hôm nay đang dùng lịch ' + st.special + ', không dùng lịch tuần.'),
@@ -584,6 +622,7 @@
         h('button', { on: function () { for (var i = 0; i < 7; i++) p.days[i] = copy(r); redraw(); toast('Đã chép sang cả tuần'); } }, 'Chép cả tuần')),
       fold('week', 'Xem lịch cả tuần', false, p.days.map(function (d, i) { return h('div', { className: 'log' }, h('time', {}, DAYS[i]), h('span', {}, ruleText(d))); })),
       specialsCard(p, redraw),
+      tasksCard(p, redraw),
       h('h2', {}, 'Nghỉ mắt'),
       h('div', { className: 'card' },
         row('Bắt nghỉ khi xem liên tục', sw('Nghỉ mắt', p.breakAfterMin > 0, function (v) { p.breakAfterMin = v ? 45 : 0; redraw(); })),
@@ -976,7 +1015,7 @@
     else out = VIEWS[tab][1]();
     view.replaceChildren(h('div', {}, ready && !(tab === 'settings' && ['tv', 'youtube', 'look', ''].indexOf(page) < 0) && tvStrip(), out));
     tabs.replaceChildren.apply(tabs, Object.keys(VIEWS).map(function (k) {
-      var b = h('button', { on: function () { tab = k; if (draft && !draft.dirty) draft = null; report = null; page = ''; adding = false; spec = -1; render(); scrollTo(0, 0); if (k === 'log') loadReport(); } }, VIEWS[k][0]);
+      var b = h('button', { on: function () { tab = k; if (draft && !draft.dirty) draft = null; report = null; page = ''; adding = false; spec = -1; taskPage = false; render(); scrollTo(0, 0); if (k === 'log') loadReport(); } }, VIEWS[k][0]);
       if (k === tab) b.setAttribute('aria-current', 'page');
       return b;
     }));

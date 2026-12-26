@@ -536,6 +536,7 @@
       pf.notifications === false && h('div', { className: 'note' }, h('p', {}, 'Máy này chưa bật thông báo, nên sẽ không báo khi con xin thêm giờ, xem quá giờ hoặc máy trung tâm ngừng chạy.'), h('button', { className: 'main', on: function () { command('notifications'); } }, 'Bật thông báo')),
       local.role === 'remote' && local.guard !== false && pf.notifications !== false && pf.battery === false && h('div', { className: 'note' }, h('p', {}, 'Android có thể chặn app chạy nền trên máy này, nên thông báo từ nhà đến trễ hoặc không đến.'), h('button', { className: 'main', on: function () { command('battery'); } }, 'Cho phép chạy nền')),
       home.hub && !home.hub.charging && home.hub.battery <= 20 && h('div', { className: 'note bad' }, 'Máy trung tâm còn ' + home.hub.battery + '% pin. Hãy cắm sạc để tivi vẫn được canh.'),
+      oldHub() && h('div', { className: 'note' }, oldHub()),
       requests(),
       update && update.newer && h('div', { className: 'note' }, h('p', {}, 'Đã có phiên bản ' + update.versionName + '.'), h('button', { className: 'main', disabled: busy, on: installUpdate }, 'Cập nhật ngay')),
       home.tvs.length < 2 && h('div', { className: 'head name' }, h('b', {}, st.name), h('span', { className: 'soft' + (st.tvOn ? ' live' : '') }, (st.tvOn ? 'Đang bật' : st.tvReachable ? 'Đang chờ' : 'Tắt') + (st.tvOn && st.currentApp ? ', ' + st.currentApp : ''))),
@@ -557,7 +558,8 @@
         on && !paused && d.reason !== 'PARENT' && panel === 'parent' && minutesCard('parent', '', '', 1440, [{ type: 'parent', verb: 'Bật', main: true, done: function (m) { panel = ''; render(); return 'Ba mẹ xem trong ' + m + ' phút'; } }]),
         on && !paused && item('shield', 'Kiểm soát đang bật', 'Chạm để tạm tắt', function () { pausing = !pausing; render(); }, pausing),
         on && !paused && pausing && pausePanel()),
-      st.guardMissing && on && h('div', { className: 'note' }, 'Không mở được app HomeTV Guard trên tivi, nên khi khóa tivi sẽ tắt thay vì hiện màn hình khóa. Hãy cài lại tệp ' + TV_FILE + ' lên tivi.'),
+      st.guardMissing && on && h('div', { className: 'note' }, h('p', {}, h('b', {}, 'Lần gần nhất không mở được app HomeTV Guard trên ' + st.name + '. '), (st.guardWhy ? st.guardWhy + ' ' : '') + 'Nếu vẫn vậy, khi khóa tivi sẽ tắt thay vì hiện màn hình khóa.'),
+        h('button', { className: 'main', disabled: busy > 0 || !st.tvOn, on: function () { act({ type: 'preview', slot: 'lock' }, 'Đã mở được app trên tivi'); render(); } }, !st.tvOn ? 'Bật tivi để thử lại' : busy ? 'Đang thử…' : 'Thử mở lại')),
       used.length > 0 && [h('h2', {}, 'Ứng dụng đã xem hôm nay'), h('div', { className: 'card' }, used.map(function (id) { return row(appName(id), span(u.apps[id])); }))]];
   }
   function appName(id) { var a = st.apps.find(function (x) { return x.id === id; }); return a ? a.name : id; }
@@ -884,12 +886,20 @@
         pf.statusNotice === false ? 'Đang ẩn, app vẫn ' + (hub ? 'canh giờ' : 'báo tin') : 'Bấm Ẩn đi rồi tắt mục Đang canh giờ. App vẫn ' + (hub ? 'canh giờ' : 'báo tin') + ' như thường')),
       h('p', { className: 'soft' }, 'Chọn lúc nào cần báo ở Giờ xem, mục Báo cho ba mẹ.')];
   }
+  /** Lệnh do máy trung tâm thực hiện, nên máy đó còn bản cũ thì sửa lỗi ở máy này chưa có tác dụng. */
+  function oldHub() {
+    var mine = (local.platform || {}).versionName, b = home && home.hub, v = b && b.version || '0';
+    if (local.role !== 'remote' || local.web || !mine || !b) return '';
+    function n(x) { return x.split('.').reduce(function (a, y) { return a * 1000 + (+y || 0); }, 0); }
+    return n(v) < n(mine) ? 'Máy trung tâm đang dùng bản cũ' + (b.version ? ' ' + v : '') + ', máy này dùng ' + mine + '. Hãy mở app trên máy trung tâm và cập nhật.' : '';
+  }
   /** Những chỗ cần ba mẹ xử lý, mỗi chỗ một dòng dẫn thẳng tới nơi sửa. */
   function health(pages) {
     var pf = local.platform || {}, hub = local.role === 'hub', b = home && home.hub, bad = [];
     function add(title, note, k) { bad.push([title, note, pages[k] && k]); }
     if (lost) add('Chưa liên lạc được máy trung tâm', lost, 'phone');
     if (local.guard === false) add(hub ? 'Việc canh giờ đang tắt' : 'Máy này đang tắt báo tin', hub ? 'Tivi không bị giới hạn' : 'Sẽ không báo khi con xin thêm giờ', 'advanced');
+    if (oldHub()) add('Máy trung tâm đang dùng bản cũ', 'Hãy cập nhật app trên máy đó');
     if (hub ? false : st && st.watching === false) add('Việc canh giờ đang tắt trên máy trung tâm', 'Tivi không bị giới hạn');
     if (pf.notifications === false) add('Chưa cho phép thông báo', 'Máy này sẽ không báo tin', 'notify');
     if (pf.battery === false) add('Chưa cho phép chạy nền', hub ? 'Android có thể dừng việc canh giờ' : 'Thông báo có thể đến trễ', 'notify');

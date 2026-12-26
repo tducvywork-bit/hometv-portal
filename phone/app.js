@@ -117,7 +117,7 @@
     run(call('POST', '/local/update/install'), function (u) { update = u; render(); toast('Đã tải xong. Nếu Android hỏi, hãy chọn Cập nhật.'); }); render();
   }
   // Phiên bản app tivi mới nhất. release.sh kiểm tra hai dòng này khớp với tizen/.
-  var TV_NEWEST = 7, TV_FILE = 'HomeTV-Guard-tivi-1.6.1.wgt', POPUP_FILE = 'HomeTV-Guard-popup-1.0.0.tpk';
+  var TV_NEWEST = 7, TV_FILE = 'HomeTV-Guard-tivi-1.6.1.wgt', POPUP_FILE = 'HomeTV-Guard-popup-1.0.1.tpk';
   function tvOld(need, why) {
     return st && st.tvAppVersion < need && h('div', { className: 'note' }, h('b', {}, st.tvAppVersion ? 'App trên tivi là bản cũ. ' : 'Chưa thấy app HomeTV Guard trên tivi. '), (why ? why + ' ' : '') + 'Hãy cài tệp ' + TV_FILE + ' lên tivi, rồi mở app trên tivi một lần để dòng này tự mất.');
   }
@@ -464,7 +464,7 @@
   function remindView() {
     var on = st.tvOn, f = FACES.get(note.mood), fresh = st.remindBg, photo = fresh && PHOTOS.indexOf(note.bg) >= 0 && st.look.images[note.bg] ? note.bg : '', scene = fresh && !photo && FACES.scene(note.bg), last = st.lastRemind, own = ownNotes(), can = st.popup === 2, small = can && note.small;
     var words = h('b', {}), sender = h('span', {}), count = h('span', { className: 'soft' });
-    var ok = h('button', { className: 'main wide', on: send }, icon('chat'), ' Gửi lên ' + st.name);
+    var ok = h('button', { className: 'main wide', on: send }, icon('chat'), busy ? ' Đang gửi…' : ' Gửi lên ' + st.name);
     var input = h('input', { type: 'text', className: 'full', value: note.text, maxLength: 80, ariaLabel: 'Lời nhắc', placeholder: 'Viết lời nhắc của bạn', oninput: function () { note.text = this.value; note.auto = false; show(); } });
     function show() { sender.textContent = (fresh ? note.from.trim() || SENDER : (local.name || 'Bố mẹ') + ' nhắn con'); words.textContent = note.text.trim() || 'Lời nhắc'; words.className = note.text.length > 34 ? 'long' : ''; count.textContent = note.text.length + '/80'; ok.disabled = busy || !on || !note.text.trim(); }
     function use(t, auto) { note.text = t; note.auto = auto; render(); }
@@ -472,6 +472,7 @@
       var text = note.text.trim();
       if (!FACES.list.some(function (x) { return x.say.indexOf(text) >= 0; })) localStorage.setItem('notes', JSON.stringify([text].concat(own.filter(function (t) { return t !== text; })).slice(0, 5)));
       act({ type: 'remind', popup: small, mood: f.id, text: text, sec: small ? note.smallSec : note.sec, from: note.from.trim() || SENDER, bg: photo || (scene ? scene.id : 'mood') }, 'Đã gửi lời nhắc lên ' + st.name);
+      render();   // đổi nút thành Đang gửi…, có khi phải chờ tivi mở app
     }
     function chips(l, auto) { return h('div', { className: 'chips' }, l.map(function (t) { return h('button', { ariaPressed: String(t === note.text), on: function () { use(t, auto); } }, t); })); }
     function setFrom(v) { note.from = v; localStorage.setItem('noteFrom', v); show(); }
@@ -490,7 +491,7 @@
       backLink(function () { page = ''; }, 'Tổng quan'),
       h('h1', {}, 'Lời nhắc lên tivi'),
       can && h('div', { className: 'acts segs', style: 'display:grid;grid-template-columns:1fr 1fr', role: 'group', ariaLabel: 'Kiểu hiện' }, [[false, 'Toàn màn hình'], [true, 'Pop-up nhỏ']].map(function (o) { return h('button', { className: 'seg', ariaPressed: String(small === o[0]), on: function () { note.small = o[0]; localStorage.setItem('noteSmall', o[0] ? '1' : ''); render(); } }, o[1]); })),
-      small && !(last && last.remind.popup) && h('div', { className: 'note' }, h('b', {}, 'Cần cài thêm một app nhỏ trên tivi. '), 'Cài tệp ' + POPUP_FILE + ' bằng Apps2Samsung, giống như đã cài app tivi. Cài một lần là đủ, không cần mở. Đã cài rồi thì cứ gửi thử.'),
+      small && !(last && last.remind.popup) && h('div', { className: 'note' }, h('b', {}, 'Cần cài thêm một app nhỏ trên tivi. '), 'Cài bằng Apps2Samsung, giống như đã cài app tivi. Tivi đời 2021 trở lên: tệp ' + POPUP_FILE + '. Đời 2019, 2020: tệp ' + POPUP_FILE.replace('popup-', 'popup-doi-2019-2020-') + '. Cài một lần là đủ, không cần mở. Đã cài rồi thì cứ gửi thử.'),
       !small && tvOld(4, st.tvAppVersion < 3 ? 'Tivi chỉ hiện chữ trong 10 giây, chưa có gương mặt và hình nền.' : 'Tivi có gương mặt nhưng chưa có hình nền.'),
       small ? h('div', { className: 'tvshot popup' }, h('div', {}, drawFace(f), h('div', {}, sender, words)), h('small', {}, 'Chương trình con đang xem vẫn chạy')) : ground(h('div', { className: 'tvshot remind' }, drawFace(f, 'big'), sender, words), photo || (scene ? scene.id : 'mood')),
       h('div', { className: 'moods', role: 'group', ariaLabel: 'Chọn cảm xúc' }, FACES.list.map(function (x) {
@@ -510,7 +511,7 @@
           h('button', { className: 'bad', disabled: busy, on: function () { if (confirm('Xóa ảnh nền này?')) { var s = photo; note.bg = 'mood'; localStorage.setItem('noteBg', 'mood'); sendPicture(s, '', 'Đã xóa ảnh nền'); } } }, 'Xóa ảnh này'))
           : h('p', { className: 'soft', style: 'margin:10px 0 0' }, 'Thêm được 3 ảnh của gia đình, nên chọn ảnh nằm ngang.')),
       h('div', { className: 'save' }, ok),
-      h('p', { className: 'soft' }, !on ? 'Tivi đang tắt. Bật tivi rồi gửi.' : small ? 'Pop-up hiện ở góc trên bên phải tivi rồi tự tắt. Lần đầu sau khi bật tivi có thể chậm vài giây. Tivi đang khóa thì lời nhắc hiện toàn màn hình.' : 'Lời nhắc hiện toàn màn hình, xong thì tivi mở lại ứng dụng đang xem.' + (st.policy.enabled ? ' Lúc hiện lời nhắc không trừ giờ của con.' : '')),
+      h('p', { className: 'soft' }, !on ? 'Tivi đang tắt. Bật tivi rồi gửi.' : small ? 'Pop-up hiện ở góc trên bên phải tivi rồi tự tắt. Bấm gửi một lần rồi chờ, có lúc tivi cần tới nửa phút để mở app pop-up. Tivi đang khóa thì lời nhắc hiện toàn màn hình.' : 'Lời nhắc hiện toàn màn hình, xong thì tivi mở lại ứng dụng đang xem.' + (st.policy.enabled ? ' Lúc hiện lời nhắc không trừ giờ của con.' : '')),
       last && h('div', { className: 'card sent' }, drawFace(FACES.get(last.remind.mood)), h('div', {}, h('b', {}, last.text), h('div', { className: 'soft' }, (last.remind.from ? last.remind.from + ', ' : '') + last.remind.by + ' gửi lúc ' + when(last.at) + '. ' +
         (last.remind.popup ? 'Đã hiện pop-up trên tivi' : last.remind.seenAt ? 'Con đã đóng lời nhắc lúc ' + clock(last.remind.seenAt) : last.remind.shownAt ? 'Đã hiện trên tivi' : st.now - last.at < 20000 ? 'Đang chờ tivi hiện…' : 'Tivi chưa báo đã hiện'))))];
   }

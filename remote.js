@@ -61,7 +61,7 @@
 
   // ---------- Gửi lệnh ----------
   async function send(method, path, body) {
-    var s = await ensure(), id = uuid(), url = s.box.base + 'req/' + id + '.json', slow = /^\/api\/(pair|discover)$/.test(path) || path === '/local/export' || method === 'PUT';
+    var s = await ensure(), id = uuid(), url = s.box.base + 'req/' + id + '.json', slow = /^\/api\/(pair|discover)$/.test(path) || path === '/local/export' || method === 'PUT' || /"type":"(remind|preview)"/.test(body);   // tivi có thể mở app lâu
     var text = await s.box.seal(JSON.stringify({ ts: Date.now(), m: method, p: path, b: body }), 'req:' + id);
     var got = new Promise(function (ok) { s.wait[id] = ok; });
     try { var r = await fetch(url + '?print=silent', { method: 'PUT', body: JSON.stringify(text) }); if (!r.ok) throw 0; }

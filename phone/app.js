@@ -545,7 +545,7 @@
       d.reason === 'PARENT' && h('button', { className: 'main wide', on: function () { act({ type: 'parent', minutes: 0 }, 'Đã tắt chế độ người lớn'); } }, 'Tắt chế độ người lớn'),
       h('div', { className: 'tiles' },
         tile('plus', 'Thêm giờ', function () { panel = panel === 'bonus' ? '' : 'bonus'; render(); }, !on || paused, panel === 'bonus'),
-        u.manualLock ? tile('lock', 'Mở khóa', function () { act({ type: 'unlock' }, 'Đã mở khóa'); }) : tile('lock', 'Khóa ngay', function () { act({ type: 'lock' }, 'Đã khóa tivi'); }, !on),
+        u.manualLock ? tile('lock', 'Mở khóa', function () { act({ type: 'unlock' }, 'Đã mở khóa'); }) : tile('lock', 'Khóa ngay', function () { act({ type: 'lock' }, function (s) { return !s.tvOn || s.tvAppVersion ? 'Đã khóa tivi' : 'Đã khóa tivi. Nếu tivi tắt thay vì hiện màn hình khóa, hãy cài app HomeTV Guard lên tivi'; }); }, !on),
         tile('power', 'Tắt tivi', function () { act({ type: 'poweroff' }, 'Đã tắt tivi'); }, !st.tvOn),
         st.remote && tile('remote', 'Remote', function () { page = 'remote'; render(); scrollTo(0, 0); })),
       panel === 'bonus' && on && !paused && childCard(),
@@ -557,7 +557,7 @@
         on && !paused && d.reason !== 'PARENT' && panel === 'parent' && minutesCard('parent', '', '', 1440, [{ type: 'parent', verb: 'Bật', main: true, done: function (m) { panel = ''; render(); return 'Ba mẹ xem trong ' + m + ' phút'; } }]),
         on && !paused && item('shield', 'Kiểm soát đang bật', 'Chạm để tạm tắt', function () { pausing = !pausing; render(); }, pausing),
         on && !paused && pausing && pausePanel()),
-      st.guardMissing && on && h('div', { className: 'note' }, 'Không mở được app HomeTV Guard trên tivi. Khi hết giờ, tivi sẽ tắt ngay mà không hiện màn hình khóa.'),
+      st.guardMissing && on && h('div', { className: 'note' }, 'Không mở được app HomeTV Guard trên tivi, nên khi khóa tivi sẽ tắt thay vì hiện màn hình khóa. Hãy cài lại tệp ' + TV_FILE + ' lên tivi.'),
       used.length > 0 && [h('h2', {}, 'Ứng dụng đã xem hôm nay'), h('div', { className: 'card' }, used.map(function (id) { return row(appName(id), span(u.apps[id])); }))]];
   }
   function appName(id) { var a = st.apps.find(function (x) { return x.id === id; }); return a ? a.name : id; }
@@ -722,7 +722,8 @@
     return h('div', { className: 'card' },
       row('Cách khóa', select('Cách khóa', p.lockAction, [['screen', 'Màn hình khóa'], ['off', 'Tắt tivi ngay']], function (v) { p.lockAction = v; redraw(); })),
       p.lockAction === 'screen' && row('Tắt tivi sau', select('Tắt tivi sau', p.graceSec, [[30, '30 giây'], [60, '1 phút'], [120, '2 phút'], [300, '5 phút'], [600, '10 phút']], function (v) { p.graceSec = +v; redraw(); })),
-      row('Báo trước', select('Báo trước', p.warnMin, [[0, 'Không báo'], [3, '3 phút'], [5, '5 phút'], [10, '10 phút']], function (v) { p.warnMin = +v; redraw(); }), 'Tivi dừng chương trình khoảng 10 giây để báo'));
+      row('Báo trước', select('Báo trước', p.warnMin, [[0, 'Không báo'], [3, '3 phút'], [5, '5 phút'], [10, '10 phút']], function (v) { p.warnMin = +v; redraw(); }), 'Tivi dừng chương trình khoảng 10 giây để báo'),
+      h('p', { className: 'soft', style: 'margin:14px 0 0' }, 'Các mục này dùng khi con hết giờ, ngoài khung giờ hoặc nghỉ mắt. Bấm Khóa ngay thì tivi giữ màn hình khóa đến khi ba mẹ mở, không tự tắt.'));
   }
   function alertsView(p, redraw) {
     return [h('div', { className: 'card' },

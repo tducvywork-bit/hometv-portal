@@ -117,7 +117,7 @@
     run(call('POST', '/local/update/install'), function (u) { update = u; render(); toast('Đã tải xong. Nếu Android hỏi, hãy chọn Cập nhật.'); }); render();
   }
   // Phiên bản app tivi mới nhất. release.sh kiểm tra hai dòng này khớp với tizen/.
-  var TV_NEWEST = 6, TV_FILE = 'HomeTV-Guard-tivi-1.5.0.wgt';
+  var TV_NEWEST = 7, TV_FILE = 'HomeTV-Guard-tivi-1.6.0.wgt';
   function tvOld(need, why) {
     return st && st.tvAppVersion < need && h('div', { className: 'note' }, h('b', {}, st.tvAppVersion ? 'App trên tivi là bản cũ. ' : 'Chưa thấy app HomeTV Guard trên tivi. '), (why ? why + ' ' : '') + 'Hãy cài tệp ' + TV_FILE + ' lên tivi, rồi mở app trên tivi một lần để dòng này tự mất.');
   }
@@ -457,21 +457,21 @@
   }
   // ---------- Lời nhắc lên tivi ----------
   // Đang soạn dở được giữ ở đây vì màn hình tự vẽ lại vài giây một lần. auto: chữ là câu gợi ý, đổi gương mặt thì đổi theo.
-  var note = { mood: 'calm', text: FACES.get('calm').say[0], auto: true, sec: 30, from: localStorage.getItem('noteFrom') || '', bg: localStorage.getItem('noteBg') || 'mood' };
+  var note = { mood: 'calm', text: FACES.get('calm').say[0], auto: true, sec: 30, from: localStorage.getItem('noteFrom') || '', bg: localStorage.getItem('noteBg') || 'mood', small: localStorage.getItem('noteSmall') === '1', smallSec: +localStorage.getItem('noteSmallSec') || 10 };
   var SENDER = 'Bố mẹ nhắn con', SENDERS = [SENDER, 'Bố nhắn con', 'Mẹ nhắn con', 'Ba nhắn con', 'Ông bà nhắn cháu'], PHOTOS = ['remind1', 'remind2', 'remind3'];
   function ownNotes() { try { return JSON.parse(localStorage.getItem('notes')) || []; } catch (e) { return []; } }
   function drawFace(f, cls) { var s = h('span', { className: 'face ' + (cls || ''), ariaHidden: 'true' }); s.innerHTML = FACES.svg(f); return s; }
   function remindView() {
-    var on = st.tvOn, f = FACES.get(note.mood), fresh = st.remindBg, photo = fresh && PHOTOS.indexOf(note.bg) >= 0 && st.look.images[note.bg] ? note.bg : '', scene = fresh && !photo && FACES.scene(note.bg), last = st.lastRemind, own = ownNotes();
+    var on = st.tvOn, f = FACES.get(note.mood), fresh = st.remindBg, photo = fresh && PHOTOS.indexOf(note.bg) >= 0 && st.look.images[note.bg] ? note.bg : '', scene = fresh && !photo && FACES.scene(note.bg), last = st.lastRemind, own = ownNotes(), small = !!st.popup && note.small;
     var words = h('b', {}), sender = h('span', {}), count = h('span', { className: 'soft' });
     var ok = h('button', { className: 'main wide', on: send }, icon('chat'), ' Gửi lên ' + st.name);
     var input = h('input', { type: 'text', className: 'full', value: note.text, maxLength: 80, ariaLabel: 'Lời nhắc', placeholder: 'Viết lời nhắc của bạn', oninput: function () { note.text = this.value; note.auto = false; show(); } });
-    function show() { sender.textContent = fresh ? note.from.trim() || SENDER : (local.name || 'Bố mẹ') + ' nhắn con'; words.textContent = note.text.trim() || 'Lời nhắc'; words.className = note.text.length > 34 ? 'long' : ''; count.textContent = note.text.length + '/80'; ok.disabled = busy || !on || !note.text.trim(); }
+    function show() { sender.textContent = (small ? { love: '😍', proud: '👍', happy: '😄', wink: '😉', calm: '😊', sleepy: '😴', worried: '😟', sad: '😢', serious: '😐', angry: '😠' }[f.id] + ' ' : '') + (fresh ? note.from.trim() || SENDER : (local.name || 'Bố mẹ') + ' nhắn con'); words.textContent = note.text.trim() || 'Lời nhắc'; words.className = note.text.length > 34 ? 'long' : ''; count.textContent = note.text.length + '/80'; ok.disabled = busy || !on || !note.text.trim(); }
     function use(t, auto) { note.text = t; note.auto = auto; render(); }
     function send() {
       var text = note.text.trim();
       if (!FACES.list.some(function (x) { return x.say.indexOf(text) >= 0; })) localStorage.setItem('notes', JSON.stringify([text].concat(own.filter(function (t) { return t !== text; })).slice(0, 5)));
-      act({ type: 'remind', mood: f.id, text: text, sec: note.sec, from: note.from.trim() || SENDER, bg: photo || (scene ? scene.id : 'mood') }, 'Đã gửi lời nhắc lên ' + st.name);
+      act({ type: 'remind', popup: small, mood: f.id, text: text, sec: small ? note.smallSec : note.sec, from: note.from.trim() || SENDER, bg: photo || (scene ? scene.id : 'mood') }, 'Đã gửi lời nhắc lên ' + st.name);
     }
     function chips(l, auto) { return h('div', { className: 'chips' }, l.map(function (t) { return h('button', { ariaPressed: String(t === note.text), on: function () { use(t, auto); } }, t); })); }
     function setFrom(v) { note.from = v; localStorage.setItem('noteFrom', v); show(); }
@@ -489,28 +489,30 @@
     return [
       backLink(function () { page = ''; }, 'Tổng quan'),
       h('h1', {}, 'Lời nhắc lên tivi'),
-      tvOld(4, st.tvAppVersion < 3 ? 'Tivi chỉ hiện chữ trong 10 giây, chưa có gương mặt và hình nền.' : 'Tivi có gương mặt nhưng chưa có hình nền.'),
-      ground(h('div', { className: 'tvshot remind' }, drawFace(f, 'big'), sender, words), photo || (scene ? scene.id : 'mood')),
+      st.popup && h('div', { className: 'acts segs', style: 'display:grid;grid-template-columns:1fr 1fr', role: 'group', ariaLabel: 'Kiểu hiện' }, [[false, 'Toàn màn hình'], [true, 'Pop-up nhỏ']].map(function (o) { return h('button', { className: 'seg', ariaPressed: String(small === o[0]), on: function () { note.small = o[0]; localStorage.setItem('noteSmall', o[0] ? '1' : ''); render(); } }, o[1]); })),
+      small && tvOld(7, 'App tivi bản này chưa hiện được pop-up nhỏ.'),
+      !small && tvOld(4, st.tvAppVersion < 3 ? 'Tivi chỉ hiện chữ trong 10 giây, chưa có gương mặt và hình nền.' : 'Tivi có gương mặt nhưng chưa có hình nền.'),
+      small ? h('div', { className: 'tvshot popup' }, h('div', {}, sender, words), h('small', {}, 'Chương trình con đang xem vẫn chạy')) : ground(h('div', { className: 'tvshot remind' }, drawFace(f, 'big'), sender, words), photo || (scene ? scene.id : 'mood')),
       h('div', { className: 'moods', role: 'group', ariaLabel: 'Chọn cảm xúc' }, FACES.list.map(function (x) {
         return h('button', { ariaPressed: String(x === f), on: function () { note.mood = x.id; if (note.auto || !note.text.trim()) { note.text = x.say[0]; note.auto = true; } render(); } }, drawFace(x), h('small', {}, x.name));
       })),
       h('div', { className: 'card' }, h('div', { className: 'head', style: 'margin-bottom:8px' }, h('b', {}, 'Nội dung'), count), input, chips(f.say, true),
         own.length > 0 && [h('div', { className: 'soft', style: 'margin-bottom:8px' }, 'Câu bạn đã viết'), chips(own, false)],
-        h('div', {}, 'Hiện trên tivi trong'), h('div', { className: 'acts segs', style: 'margin:6px 0 0' }, [[10, '10 giây'], [30, '30 giây'], [60, '1 phút'], [600, 'Đến khi con bấm']].map(function (o) { return h('button', { className: 'seg', ariaPressed: String(note.sec === o[0]), on: function () { note.sec = o[0]; render(); } }, o[1]); })),
-        note.sec === 600 && h('p', { className: 'soft', style: 'margin:8px 0 0' }, 'Con không bấm thì lời nhắc tự đóng sau 10 phút.')),
+        h('div', {}, 'Hiện trên tivi trong'), h('div', { className: 'acts segs', style: 'margin:6px 0 0' }, (small ? [[5, '5 giây'], [10, '10 giây'], [20, '20 giây'], [30, '30 giây']] : [[10, '10 giây'], [30, '30 giây'], [60, '1 phút'], [600, 'Đến khi con bấm']]).map(function (o) { return h('button', { className: 'seg', ariaPressed: String((small ? note.smallSec : note.sec) === o[0]), on: function () { if (small) { note.smallSec = o[0]; localStorage.setItem('noteSmallSec', o[0]); } else note.sec = o[0]; render(); } }, o[1]); })),
+        !small && note.sec === 600 && h('p', { className: 'soft', style: 'margin:8px 0 0' }, 'Con không bấm thì lời nhắc tự đóng sau 10 phút.')),
       fresh && h('div', { className: 'card' }, h('b', {}, 'Người nhắn'),
         h('input', { type: 'text', className: 'full', style: 'margin-top:8px', value: note.from, maxLength: 40, ariaLabel: 'Người nhắn', placeholder: SENDER, oninput: function () { setFrom(this.value); } }),
         h('div', { className: 'chips', style: 'margin:0' }, SENDERS.map(function (t) { return h('button', { ariaPressed: String(t === (note.from.trim() || SENDER)), on: function () { setFrom(t === SENDER ? '' : t); render(); } }, t); }))),
-      fresh && h('div', { className: 'card' }, h('b', {}, 'Hình nền trên tivi'),
+      fresh && !small && h('div', { className: 'card' }, h('b', {}, 'Hình nền trên tivi'),
         h('div', { className: 'grounds', role: 'group', ariaLabel: 'Chọn hình nền' }, tile('mood', 'Theo cảm xúc'), FACES.scenes.map(function (s) { return tile(s.id, s.name); }), mine.map(function (s) { return tile(s, 'Ảnh ' + s.slice(-1)); }),
           free && h('button', { disabled: busy, on: function () { choosePhoto(free); } }, h('span', { className: 'tile add' }, '+'), h('small', {}, 'Ảnh của bạn'))),
         photo ? h('div', { className: 'acts', style: 'margin:12px 0 0' }, h('button', { disabled: busy, on: function () { choosePhoto(photo); } }, 'Đổi ảnh này'),
           h('button', { className: 'bad', disabled: busy, on: function () { if (confirm('Xóa ảnh nền này?')) { var s = photo; note.bg = 'mood'; localStorage.setItem('noteBg', 'mood'); sendPicture(s, '', 'Đã xóa ảnh nền'); } } }, 'Xóa ảnh này'))
           : h('p', { className: 'soft', style: 'margin:10px 0 0' }, 'Thêm được 3 ảnh của gia đình, nên chọn ảnh nằm ngang.')),
       h('div', { className: 'save' }, ok),
-      h('p', { className: 'soft' }, !on ? 'Tivi đang tắt. Bật tivi rồi gửi.' : 'Lời nhắc hiện toàn màn hình, xong thì tivi mở lại ứng dụng đang xem.' + (st.policy.enabled ? ' Lúc hiện lời nhắc không trừ giờ của con.' : '')),
+      h('p', { className: 'soft' }, !on ? 'Tivi đang tắt. Bật tivi rồi gửi.' : small ? 'Pop-up hiện ở góc tivi rồi tự tắt, chỉ có chữ và biểu tượng. Lần đầu sau khi bật tivi, app HomeTV Guard có thể hiện thoáng qua một lần. Tivi đang khóa thì lời nhắc hiện toàn màn hình.' : 'Lời nhắc hiện toàn màn hình, xong thì tivi mở lại ứng dụng đang xem.' + (st.policy.enabled ? ' Lúc hiện lời nhắc không trừ giờ của con.' : '')),
       last && h('div', { className: 'card sent' }, drawFace(FACES.get(last.remind.mood)), h('div', {}, h('b', {}, last.text), h('div', { className: 'soft' }, (last.remind.from ? last.remind.from + ', ' : '') + last.remind.by + ' gửi lúc ' + when(last.at) + '. ' +
-        (last.remind.seenAt ? 'Con đã đóng lời nhắc lúc ' + clock(last.remind.seenAt) : last.remind.shownAt ? 'Đã hiện trên tivi' : st.now - last.at < 20000 ? 'Đang chờ tivi hiện…' : 'Tivi chưa báo đã hiện'))))];
+        (last.remind.error ? 'Tivi này không hiện được pop-up nhỏ, hãy gửi kiểu Toàn màn hình' : last.remind.popup && last.remind.shownAt ? 'Đã gửi pop-up lên tivi' : last.remind.seenAt ? 'Con đã đóng lời nhắc lúc ' + clock(last.remind.seenAt) : last.remind.shownAt ? 'Đã hiện trên tivi' : st.now - last.at < (last.remind.popup ? 45000 : 20000) ? 'Đang chờ tivi hiện…' : 'Tivi chưa báo đã hiện'))))];
   }
   var panel = '';   // phần đang mở trên Tổng quan: bonus | parent
   function tile(i, label, go, off, open) { return h('button', { disabled: !!off, on: go, ariaExpanded: open === undefined ? null : String(open) }, icon(i), label); }

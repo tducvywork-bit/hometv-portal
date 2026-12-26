@@ -3,7 +3,7 @@
   var root = document.getElementById('app'), toastBox = document.getElementById('toast');
   var DAYS = BOARD.DAYS, SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
   var link = null, box = null, user = null, authReady = false, doc = null, info = null, denied = '', busy = false;
-  var mode = '', draft = null, dirty = false, tab = 'content', fresh = {}, pics = {}, asked = null, choosing = false;
+  var mode = '', draft = null, dirty = false, tab = 'content', fresh = {}, pics = {}, asked = null, choosing = false, pinged = 0;
 
   // ---------- Tiện ích ----------
   function h(tag, props) {
@@ -173,10 +173,18 @@
   }
   function tvNames(b) { var t = info && info.tvs || []; if (!b.tvs.length) return 'Mọi tivi'; return b.tvs.map(function (i) { var x = t.find(function (y) { return y.id === i; }); return x ? x.name : 'Tivi đã gỡ'; }).join(', '); }
   function clock(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + (ymd(d) === ymd(new Date()) ? '' : ' ngày ' + d.getDate() + '/' + (d.getMonth() + 1)); }
+  /** Máy trung tâm đang ngủ thì không tự báo, nhưng có tin đến là thức dậy trả lời. Hỏi trước rồi mới nói là nó im lặng. */
+  var QUIET = 900000;
+  function ping() {
+    if (!info || Date.now() - info.at <= QUIET || Date.now() - pinged < 600000 || busy || draft || !box.locked) return;
+    pinged = Date.now(); busy = true;
+    commit(function (o) { o.ping = pinged; }).catch(function () { }).then(function () { busy = false; });
+  }
   function statusLine() {
     var e = h('p', { className: 'status' }), old = info && (info.tvs || []).filter(function (t) { return !t.ok; }).map(function (t) { return t.name; });
     if (!info) e.append('Máy trung tâm ở nhà chưa kết nối lần nào.');
-    else if (Date.now() - info.at > 1500000) { e.className += ' warn'; e.append('Máy trung tâm im lặng từ ' + clock(info.at) + '. Bảng mới sẽ được nhận khi máy có mạng lại.'); }
+    else if (Date.now() - info.at > QUIET && Date.now() - pinged < 45000) e.append('Đang hỏi máy trung tâm…');
+    else if (Date.now() - info.at > QUIET) { e.className += ' warn'; e.append('Máy trung tâm không trả lời từ ' + clock(info.at) + '. Hãy mở app HomeTV Guard trên máy đó, kiểm tra Wi‑Fi và để pin của app ở mức Không hạn chế.'); }
     else if (info.rev >= doc.rev) { e.className += ' ok'; e.append('Máy trung tâm đã nhận bản mới nhất.'); }
     else e.append('Đang chờ máy trung tâm nhận bản mới…');
     if (old && old.length) e.append(h('br'), 'Cần cài app tivi 1.4.0 để hiện bảng trên: ' + old.join(', ') + '.');
@@ -362,12 +370,12 @@
       if (asked && info && info.now && info.now.n === asked.n) { toast(info.now.text); asked = null; }
       else if (asked && Date.now() - asked.at > 45000) { asked = null; toast('Máy trung tâm chưa trả lời. Kiểm tra máy có bật và có mạng không.', true); }
       if (!draft && !busy && !choosing && (all === true || info && info.rev > doc.rev)) { var d = await readDoc(); if (!draft && !busy && d.rev > doc.rev) { doc = d; if (mode !== 'phone') render(); } }
-      var e = document.getElementById('state'); if (e && doc) e.replaceChildren(statusLine());
+      ping(); var e = document.getElementById('state'); if (e && doc) e.replaceChildren(statusLine());
       if (!box.locked && !draft && !busy) { await box.enter(); if (box.locked) await refresh(); }
     } catch (e) { if (e.denied) return lockOut(); /* mất mạng tạm thời: lần sau thử lại */ }
   }
-  setInterval(function () { if (!asked) poll(); }, 10000);
-  setInterval(function () { if (asked) poll(); }, 2000);
+  setInterval(function () { if (!asked && Date.now() - pinged > 45000) poll(); }, 10000);
+  setInterval(function () { if (asked || Date.now() - pinged <= 45000) poll(); }, 2000);
   document.addEventListener('visibilitychange', function () { poll(true); });
   addEventListener('beforeunload', function (e) { if (dirty) e.preventDefault(); });
 
